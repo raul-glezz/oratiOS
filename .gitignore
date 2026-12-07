@@ -8,6 +8,10 @@ __pycache__/
 
 # Node modules
 node_modules/
+.next/
+.env*.local
+.env.production
+*.tsbuildinfo
 
 # Distribution / packaging
 .Python
