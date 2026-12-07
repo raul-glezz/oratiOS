@@ -3,7 +3,8 @@ import { useState } from "react";
 import Dashboard, { Resultado } from "@/components/Dashboard";
 import Recorder from "@/components/Recorder";
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") ??
+  (process.env.NODE_ENV === "development" ? "http://localhost:8000" : null);
 const PASOS: [string, string][] = [
   ["en_cola", "En cola"],
   ["preparando", "Preparando audio y vídeo"],
@@ -23,6 +24,10 @@ export default function Pagina() {
   async function evaluar(video: Blob) {
     setFase("cargando"); setProgreso(0); setEstado("en_cola");
     try {
+      if (!API) {
+        throw new Error("Falta configurar NEXT_PUBLIC_API_URL en Vercel y volver a desplegar.");
+      }
+
       const datos = new FormData();
       datos.append("video", video, video.type.includes("mp4") ? "presentacion.mp4" : "presentacion.webm");
       const envio = await fetch(`${API}/api/evaluaciones`, { method: "POST", body: datos });
@@ -37,7 +42,10 @@ export default function Pagina() {
         if (d.estado === "error") throw new Error(d.error ?? "El análisis falló.");
       }
     } catch (e) {
-      setMensaje(e instanceof Error ? e.message : "Error desconocido."); setFase("error");
+      const mensaje = e instanceof TypeError
+        ? "No se pudo conectar con el servidor de análisis. Comprueba NEXT_PUBLIC_API_URL, que la API esté activa y que CORS permita este dominio."
+        : e instanceof Error ? e.message : "Error desconocido.";
+      setMensaje(mensaje); setFase("error");
     }
   }
 
