@@ -7,6 +7,7 @@ import cv2
 import mediapipe as mp
 
 MUESTREO_FPS = 5
+MAX_CARAS = 4      # se detectan varias, pero solo se analiza la más grande (la más cercana)
 H_MAX = 0.13       # desvío horizontal del iris respecto al centro (0.5)
 V_ABAJO = 0.62     # relación vertical del iris dentro del ojo (mayor = mirando abajo)
 YAW_MAX = 0.14     # giro lateral de la cabeza
@@ -32,6 +33,17 @@ def _clasificar(lm) -> str:
     return "camara"
 
 
+def _area(lm) -> float:
+    xs = [p.x for p in lm]
+    ys = [p.y for p in lm]
+    return (max(xs) - min(xs)) * (max(ys) - min(ys))
+
+
+def _cara_principal(caras):
+    """Misma regla que el recuadro del frontend (useDeteccionCaras.ts): la cara de mayor tamaño."""
+    return max((c.landmark for c in caras), key=_area)
+
+
 def analizar_contacto_visual(ruta_mp4: str) -> dict:
     cap = cv2.VideoCapture(ruta_mp4)
     fps = cap.get(cv2.CAP_PROP_FPS) or 15
@@ -39,7 +51,7 @@ def analizar_contacto_visual(ruta_mp4: str) -> dict:
     conteo = {"camara": 0, "abajo": 0, "otros": 0}
     i = 0
     with mp.solutions.face_mesh.FaceMesh(
-        max_num_faces=1, refine_landmarks=True, min_detection_confidence=0.5
+        max_num_faces=MAX_CARAS, refine_landmarks=True, min_detection_confidence=0.5
     ) as malla:
         while True:
             ok, frame = cap.read()
@@ -48,7 +60,7 @@ def analizar_contacto_visual(ruta_mp4: str) -> dict:
             if i % paso == 0:
                 res = malla.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
                 if res.multi_face_landmarks:
-                    conteo[_clasificar(res.multi_face_landmarks[0].landmark)] += 1
+                    conteo[_clasificar(_cara_principal(res.multi_face_landmarks))] += 1
                 else:
                     conteo["otros"] += 1  # sin rostro detectado
             i += 1
