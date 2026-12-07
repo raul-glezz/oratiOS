@@ -21,6 +21,11 @@ app = FastAPI(title="Oratoria IA", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
 
 
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
 @app.post("/api/evaluaciones", status_code=202)
 def crear_evaluacion(video: UploadFile = File(...)):
     if not (video.content_type or "").startswith("video/"):
