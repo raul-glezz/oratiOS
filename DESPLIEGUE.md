@@ -1,11 +1,11 @@
 # Guía de despliegue y demostración
 
-Esta guía explica cómo ejecutar el backend de oratiOS en un PC con Windows y utilizar el frontend publicado en Vercel. El backend se mantiene privado mediante Tailscale: solo los dispositivos conectados a tu tailnet podrán acceder a la API.
+Esta guía explica cómo ejecutar el backend de oratiOS en Ubuntu/Linux y utilizar el frontend publicado en Vercel. Los comandos de instalación de paquetes son para Ubuntu; en otras distribuciones, instala Docker Engine y Tailscale siguiendo la documentación oficial de cada proyecto. El backend se mantiene privado mediante Tailscale: solo los dispositivos conectados a tu tailnet podrán acceder a la API.
 
 ## Cómo funciona
 
 - **Frontend:** Next.js, publicado en `https://oratios.vercel.app`.
-- **Backend:** FastAPI y un worker Celery, ejecutándose en tu PC con Docker.
+- **Backend:** FastAPI y un worker Celery, ejecutándose en tu PC con Docker Engine.
 - **Servicios del backend:** PostgreSQL, Redis y Ollama, también ejecutándose en Docker.
 - **Conexión privada:** Tailscale Serve proporciona una URL HTTPS privada para la API. No hace falta abrir puertos del router.
 
@@ -13,13 +13,15 @@ La página de Vercel es pública, pero el análisis solo funcionará en un dispo
 
 ## Requisitos
 
-- Un PC Windows con conexión estable a Internet. Para esta configuración se han indicado 32 GB de RAM; la velocidad del análisis dependerá también de la CPU o GPU.
-- Docker Desktop instalado y funcionando con WSL 2.
+- Un PC Linux/Ubuntu con conexión estable a Internet. Para esta configuración se han indicado 32 GB de RAM; la velocidad del análisis dependerá también de la CPU o GPU.
+- Docker Engine y el plugin Docker Compose instalados.
 - Tailscale instalado en el PC servidor y en cada dispositivo que utilizará la app.
 - El repositorio de GitHub clonado en el PC.
 - Una cuenta de Vercel con el frontend del proyecto desplegado.
 
 El PC debe permanecer encendido y no entrar en suspensión mientras se esté usando la aplicación. Si el PC pierde Internet o Docker deja de funcionar, la API no estará disponible.
+
+> **Si utilizas Ubuntu dentro de WSL2:** no sigas los pasos de instalación de Docker Engine y Tailscale para Linux que aparecen abajo. Instala Docker Desktop en Windows, activa la integración WSL para Ubuntu y ejecuta Compose desde la terminal de Ubuntu. Instala Tailscale en Windows y ejecuta Serve allí; consulta la nota del paso 5. Si Linux está instalado directamente en el PC, sigue los comandos Linux de toda la guía.
 
 ## Configuración inicial (una sola vez)
 
@@ -31,36 +33,76 @@ Los cambios de configuración deben estar en GitHub. En el PC donde guardas el r
 git push
 ```
 
-En el PC Windows que actuará como servidor, clona el repositorio:
+En el PC Linux que actuará como servidor, clona el repositorio:
 
-```powershell
+```bash
 git clone https://github.com/raul-glezz/oratiOS.git
-Set-Location oratiOS
+cd oratiOS
 ```
 
 Si ya lo habías clonado, actualízalo en vez de clonarlo de nuevo:
 
-```powershell
-Set-Location ruta\a\oratiOS
+```bash
+cd /ruta/a/oratiOS
 git pull
 ```
 
-### 2. Instalar y preparar Docker Desktop y Tailscale
+### 2. Instalar Docker Engine y Tailscale en Ubuntu
 
-1. Instala Docker Desktop y comprueba que aparece como iniciado.
-2. Instala Tailscale, inicia sesión y confirma que el PC aparece conectado.
-3. Si vas a usar la aplicación desde otro dispositivo, instala Tailscale también allí e inicia sesión en la misma cuenta.
+Instala Docker Engine desde el repositorio oficial de Docker. En una instalación Ubuntu compatible:
+
+```bash
+sudo apt update
+sudo apt install -y ca-certificates curl
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+sudo tee /etc/apt/sources.list.d/docker.sources > /dev/null <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+sudo apt update
+sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+```
+
+Para ejecutar Docker sin `sudo`, añade tu usuario al grupo `docker` y vuelve a iniciar sesión:
+
+```bash
+sudo usermod -aG docker "$USER"
+```
+
+Ten en cuenta que el grupo `docker` concede privilegios equivalentes a root. Después de volver a iniciar sesión, verifica la instalación:
+
+```bash
+docker run hello-world
+docker compose version
+```
+
+Instala Tailscale siguiendo las [instrucciones oficiales para Linux](https://tailscale.com/kb/1031/install-linux/). Inicia el servicio e inicia sesión en el tailnet:
+
+```bash
+sudo systemctl enable --now tailscaled
+sudo tailscale up
+tailscale status
+```
+
+El comando `tailscale up` mostrará un enlace de autenticación si aún no has iniciado sesión. Si vas a usar la aplicación desde otro dispositivo, instala Tailscale también allí e inicia sesión en la misma cuenta.
 
 ### 3. Crear el archivo privado de configuración
 
-Desde PowerShell, en la carpeta raíz del repositorio:
+Desde una terminal, en la carpeta raíz del repositorio:
 
-```powershell
-Copy-Item .env.home.example .env.home.local
-notepad .env.home.local
+```bash
+cp .env.home.example .env.home.local
+nano .env.home.local
 ```
 
-Cambia `POSTGRES_PASSWORD` por una contraseña larga formada por letras y números. No compartas ni subas `.env.home.local` a GitHub; ese nombre de archivo está excluido por `.gitignore`.
+Cambia `POSTGRES_PASSWORD` por una contraseña larga formada por letras y números. Puedes generarla con `openssl rand -hex 32`. No compartas ni subas `.env.home.local` a GitHub; ese nombre de archivo está excluido por `.gitignore`.
 
 La plantilla ya contiene:
 
@@ -74,13 +116,13 @@ Si utilizas otro dominio de Vercel, cambia `CORS_ORIGINS` para que coincida exac
 
 Desde la raíz del repositorio, ejecuta:
 
-```powershell
+```bash
 docker compose --env-file .env.home.local -f docker-compose.production.yml -f docker-compose.home.yml up -d --build
 ```
 
 La primera construcción puede tardar varios minutos y necesita conexión a Internet. Cuando termine, descarga el modelo de Ollama:
 
-```powershell
+```bash
 docker compose --env-file .env.home.local -f docker-compose.production.yml -f docker-compose.home.yml exec ollama ollama pull mistral:7b
 ```
 
@@ -88,21 +130,19 @@ La descarga se conserva en un volumen de Docker; no hace falta repetirla en cada
 
 Comprueba que la API responde:
 
-```powershell
-Invoke-RestMethod http://localhost:8000/health
+```bash
+curl --fail http://localhost:8000/health
 ```
 
 La respuesta esperada es:
 
 ```text
-status
-------
-ok
+{"status":"ok"}
 ```
 
 También puedes comprobar el estado de todos los contenedores:
 
-```powershell
+```bash
 docker compose --env-file .env.home.local -f docker-compose.production.yml -f docker-compose.home.yml ps
 ```
 
@@ -110,22 +150,24 @@ La configuración doméstica publica FastAPI únicamente en `127.0.0.1:8000`. Po
 
 ### 5. Crear la URL HTTPS privada de Tailscale
 
-Abre PowerShell como administrador y ejecuta:
+En Linux, configura Tailscale Serve con `sudo`:
 
-```powershell
-tailscale serve --bg 8000
-tailscale serve status
+```bash
+sudo tailscale serve --bg 8000
+sudo tailscale serve status
 ```
 
 Si Tailscale solicita habilitar HTTPS para tu tailnet, sigue el enlace y autorízalo. En el estado aparecerá una URL parecida a `https://nombre-del-pc.nombre-del-tailnet.ts.net`. Guarda esa URL: será la dirección base de la API.
 
 Comprueba la API usando la URL que te dio Tailscale:
 
-```powershell
-Invoke-RestMethod https://nombre-del-pc.nombre-del-tailnet.ts.net/health
+```bash
+curl --fail https://nombre-del-pc.nombre-del-tailnet.ts.net/health
 ```
 
 Debe responder `status: ok`. La URL solo será accesible desde dispositivos conectados a tu tailnet. Usa `tailscale serve`, no `tailscale funnel`; Funnel publicaría el servicio en Internet.
+
+> **Si Ubuntu está dentro de WSL2:** ejecuta `tailscale serve --bg 8000` y `tailscale serve status` en PowerShell como administrador en Windows, no dentro de Ubuntu. Tailscale debe estar instalado y conectado en Windows. Docker Desktop debe tener habilitada la integración con tu distribución Ubuntu para que los comandos `docker compose` de esta guía funcionen desde WSL.
 
 ### 6. Configurar Vercel
 
@@ -141,32 +183,41 @@ Una vez redeplegado, abre `https://oratios.vercel.app` en el PC servidor con Tai
 
 ## Pasos para cada demostración
 
-1. Enciende el PC servidor, conéctalo a Internet y evita que Windows entre en suspensión.
-2. Abre Docker Desktop y espera a que indique que está en funcionamiento.
-3. Comprueba que Tailscale está conectado.
-4. Abre PowerShell, ve a la carpeta del repositorio y ejecuta:
+1. Enciende el PC servidor, conéctalo a Internet y evita que Linux entre en suspensión.
+2. Comprueba que Docker y Tailscale están activos:
 
-   ```powershell
+   ```bash
+   sudo systemctl is-active docker
+   tailscale status
+   ```
+
+   Si utilizas Ubuntu dentro de WSL2, comprueba Docker Desktop y Tailscale en Windows en lugar de ejecutar `systemctl` dentro de WSL.
+
+3. Abre una terminal, ve a la carpeta del repositorio y ejecuta:
+
+   ```bash
    docker compose --env-file .env.home.local -f docker-compose.production.yml -f docker-compose.home.yml up -d
    ```
 
    No hace falta añadir `--build` en cada inicio. Úsalo si has cambiado el código o las dependencias.
-5. Comprueba los servicios y la API:
+4. Comprueba los servicios y la API:
 
-   ```powershell
+   ```bash
    docker compose --env-file .env.home.local -f docker-compose.production.yml -f docker-compose.home.yml ps
-   Invoke-RestMethod http://localhost:8000/health
-   tailscale serve status
+   curl --fail http://localhost:8000/health
+   sudo tailscale serve status
    ```
 
-   Si la configuración de Serve no está activa, vuelve a ejecutarla desde PowerShell como administrador:
+   Si la configuración de Serve no está activa, vuelve a ejecutarla:
 
-   ```powershell
-   tailscale serve --bg 8000
+   ```bash
+   sudo tailscale serve --bg 8000
    ```
 
-6. En el dispositivo desde el que harás la presentación, conecta Tailscale a la misma cuenta. Abre `https://oratios.vercel.app`.
-7. Concede al navegador permiso para usar la cámara y el micrófono, graba una presentación de al menos 30 segundos y espera a que termine el análisis.
+   En WSL2, ejecuta tanto `tailscale serve status` como el comando para iniciar Serve desde PowerShell como administrador en Windows.
+
+5. En el dispositivo desde el que harás la presentación, conecta Tailscale a la misma cuenta. Abre `https://oratios.vercel.app`.
+6. Concede al navegador permiso para usar la cámara y el micrófono, graba una presentación de al menos 30 segundos y espera a que termine el análisis.
 
 La dirección de Tailscale normalmente permanece igual entre demostraciones si no cambias el nombre del dispositivo ni el tailnet. Si cambia, actualiza `NEXT_PUBLIC_API_URL` en Vercel y vuelve a desplegar.
 
@@ -174,7 +225,7 @@ La dirección de Tailscale normalmente permanece igual entre demostraciones si n
 
 Puedes dejar el backend funcionando si volverás a usarlo pronto. Para detener los contenedores y liberar recursos, ejecuta desde la raíz del repositorio:
 
-```powershell
+```bash
 docker compose --env-file .env.home.local -f docker-compose.production.yml -f docker-compose.home.yml down
 ```
 
@@ -184,15 +235,15 @@ Este comando conserva los volúmenes con la base de datos y los modelos. **No a�
 
 ### `localhost:8000/health` no responde
 
-Comprueba que Docker Desktop está iniciado y revisa el estado:
+Comprueba que Docker está iniciado y revisa el estado:
 
-```powershell
+```bash
 docker compose --env-file .env.home.local -f docker-compose.production.yml -f docker-compose.home.yml ps
 ```
 
 Consulta los registros relevantes:
 
-```powershell
+```bash
 docker compose --env-file .env.home.local -f docker-compose.production.yml -f docker-compose.home.yml logs --tail 100 api worker ollama
 ```
 
@@ -202,8 +253,9 @@ Si un contenedor aparece detenido, vuelve a iniciar el conjunto con `up -d`.
 
 - Comprueba que Tailscale está conectado tanto en el PC servidor como en el dispositivo navegador.
 - Comprueba que el contenedor `api` está activo y que `http://localhost:8000/health` responde en el servidor.
-- Ejecuta `tailscale serve status` y verifica la URL configurada.
+- Ejecuta `sudo tailscale serve status` y verifica la URL configurada.
 - Si acabas de instalar Tailscale Serve, completa el consentimiento para HTTPS.
+- En WSL2, ejecuta los comandos de estado o configuración de Tailscale en PowerShell de Windows; los comandos Docker Compose siguen ejecutándose desde Ubuntu.
 
 ### Vercel muestra “Failed to fetch”
 
