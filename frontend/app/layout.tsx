@@ -5,7 +5,7 @@ import { Bricolage_Grotesque, Inter } from "next/font/google";
 const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display", weight: ["500", "700", "800"] });
 const sans = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
-export const metadata = { title: "Oratoria IA", description: "Evalúa tu presentación con IA" };
+export const metadata = { title: "OratiOS", description: "Evalúa tu presentación con IA" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
