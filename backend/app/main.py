@@ -2,6 +2,7 @@
 import shutil
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -28,9 +29,15 @@ def health():
 
 @app.post("/api/evaluaciones", status_code=202)
 def crear_evaluacion(video: UploadFile = File(...)):
-    if not (video.content_type or "").startswith("video/"):
+    nombre = video.filename or ""
+    ext = Path(nombre).suffix.lower()
+    tipo = video.content_type or ""
+    if tipo and not tipo.startswith("video/") and tipo != "application/octet-stream":
         raise HTTPException(400, "El archivo debe ser un vídeo (.webm o .mp4).")
-    ext = ".mp4" if "mp4" in (video.content_type or "") else ".webm"
+    if not ext and tipo.startswith("video/"):
+        ext = ".mp4" if "mp4" in tipo else ".webm"
+    if ext not in {".webm", ".mp4"}:
+        raise HTTPException(400, "El archivo debe ser un vídeo (.webm o .mp4).")
     eval_id = uuid.uuid4()
     ruta = UPLOAD_DIR / f"{eval_id}{ext}"
     with open(ruta, "wb") as f:

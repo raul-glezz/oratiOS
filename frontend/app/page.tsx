@@ -16,12 +16,15 @@ const PASOS: [string, string][] = [
 
 export default function Pagina() {
   const [fase, setFase] = useState<"grabar" | "cargando" | "resultados" | "error">("grabar");
+  const [modo, setModo] = useState<"grabar" | "subir">("grabar");
+  const [archivo, setArchivo] = useState<File | null>(null);
+  const [errorArchivo, setErrorArchivo] = useState("");
   const [estado, setEstado] = useState("en_cola");
   const [progreso, setProgreso] = useState(0);
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [mensaje, setMensaje] = useState("");
 
-  async function evaluar(video: Blob) {
+  async function evaluar(video: Blob, nombreArchivo?: string) {
     setFase("cargando"); setProgreso(0); setEstado("en_cola");
     try {
       if (!API) {
@@ -29,7 +32,7 @@ export default function Pagina() {
       }
 
       const datos = new FormData();
-      datos.append("video", video, video.type.includes("mp4") ? "presentacion.mp4" : "presentacion.webm");
+      datos.append("video", video, nombreArchivo ?? (video.type.includes("mp4") ? "presentacion.mp4" : "presentacion.webm"));
       const envio = await fetch(`${API}/api/evaluaciones`, { method: "POST", body: datos });
       if (!envio.ok) throw new Error((await envio.json()).detail ?? "No se pudo enviar el vídeo.");
       const { id } = await envio.json();
@@ -61,10 +64,60 @@ export default function Pagina() {
               Sube al escenario.<br /><span className="texto-degradado">La IA te escucha.</span>
             </h1>
             <p className="mx-auto mt-5 max-w-xl text-lg text-tinta/65">
-              Graba al menos 30 segundos y recibe un análisis de tu ritmo, muletillas, contacto visual y estructura.
+              Graba o sube una presentación de al menos 30 segundos y recibe un análisis de tu ritmo, muletillas, contacto visual y estructura.
             </p>
           </header>
-          <div className="animate-entrar [animation-delay:.15s]"><Recorder onFinish={evaluar} /></div>
+          <div className="mx-auto mb-6 flex w-fit rounded-full border border-white/10 bg-white/5 p-1" role="group" aria-label="Cómo añadir la presentación">
+            <button type="button" aria-pressed={modo === "grabar"} onClick={() => setModo("grabar")}
+              className={`rounded-full px-5 py-2 text-sm font-medium transition ${modo === "grabar" ? "bg-foco text-noche" : "text-tinta/65 hover:text-tinta"}`}>
+              Grabar presentación
+            </button>
+            <button type="button" aria-pressed={modo === "subir"} onClick={() => setModo("subir")}
+              className={`rounded-full px-5 py-2 text-sm font-medium transition ${modo === "subir" ? "bg-foco text-noche" : "text-tinta/65 hover:text-tinta"}`}>
+              Subir vídeo
+            </button>
+          </div>
+          <div className="animate-entrar [animation-delay:.15s]">
+            {modo === "grabar" ? <Recorder onFinish={evaluar} /> : (
+              <section className="tarjeta mx-auto max-w-3xl text-center">
+                <h2 className="font-display text-2xl font-bold">Analiza una presentación grabada</h2>
+                <p className="mt-2 text-sm text-tinta/60">Elige un vídeo MP4 o WebM de al menos 30 segundos.</p>
+                <div className="mt-6">
+                  <input
+                    id="video-presentacion"
+                    type="file"
+                    accept="video/mp4,video/webm,.mp4,.webm"
+                    className="sr-only peer"
+                    onChange={(e) => {
+                      const seleccionado = e.target.files?.[0] ?? null;
+                      setErrorArchivo("");
+                      if (seleccionado && !/\.(mp4|webm)$/i.test(seleccionado.name)) {
+                        setArchivo(null);
+                        setErrorArchivo("Selecciona un archivo con formato MP4 o WebM.");
+                        e.target.value = "";
+                        return;
+                      }
+                      setArchivo(seleccionado);
+                    }}
+                  />
+                  <label htmlFor="video-presentacion"
+                    className="btn-secundario cursor-pointer peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-acento peer-focus-visible:outline-offset-2">
+                    Elegir vídeo
+                  </label>
+                  {archivo && (
+                    <p className="mt-3 break-all text-sm text-tinta/70">
+                      {archivo.name} · {(archivo.size / (1024 * 1024)).toFixed(1)} MB
+                    </p>
+                  )}
+                  {errorArchivo && <p role="alert" className="mt-3 text-sm text-alerta">{errorArchivo}</p>}
+                </div>
+                <button type="button" onClick={() => archivo && evaluar(archivo, archivo.name)} disabled={!archivo}
+                  className="btn-primario mt-6">
+                  Analizar vídeo
+                </button>
+              </section>
+            )}
+          </div>
           <ul className="mx-auto mt-12 grid max-w-4xl animate-entrar gap-4 [animation-delay:.3s] sm:grid-cols-4">
             {[
               ["🎙️", "Ritmo y tono", "Palabras por minuto y variación de voz"],
@@ -123,7 +176,7 @@ export default function Pagina() {
           <span className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-alerta/15 text-2xl text-alerta">!</span>
           <h1 className="font-display text-2xl font-bold">Algo no ha ido bien</h1>
           <p role="alert" className="mt-2 text-tinta/70">{mensaje}</p>
-          <button onClick={() => setFase("grabar")} className="btn-primario mt-6">Volver a grabar</button>
+          <button onClick={() => setFase("grabar")} className="btn-primario mt-6">Volver</button>
         </div>
       )}
     </main>

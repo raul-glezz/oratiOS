@@ -21,6 +21,8 @@ La URL de la API se incorpora al frontend y no es un secreto; no pongas credenci
 
 El navegador debe poder alcanzar la API configurada en `NEXT_PUBLIC_API_URL`. Además de FastAPI, el backend requiere un worker Celery, PostgreSQL, Redis y Ollama accesibles desde los procesos que los usan. Configura `CORS_ORIGINS` en la API con el origen exacto del proyecto Vercel (sin `/` al final). Si API y worker se ejecutan en contenedores distintos, ambos deben poder acceder al archivo de vídeo temporal que sube la API.
 
+La aplicación permite grabar desde el navegador o subir una presentación existente en formato MP4 o WebM. En ambos casos, el vídeo debe durar al menos 30 segundos.
+
 El despliegue Docker para una VM ARM está en `docker-compose.production.yml`. El vídeo se envía al servidor de la API para su análisis y se elimina al terminar el procesamiento.
 
 ### Backend en tu PC con acceso privado (Windows)

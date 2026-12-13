@@ -133,7 +133,7 @@ export default function Dashboard({ r, onNueva }: { r: Resultado; onNueva: () =>
               ))}
             </div>
           </div>
-          <button onClick={onNueva} className="btn-primario self-center md:self-start">↻ Grabar otra</button>
+          <button onClick={onNueva} className="btn-primario self-center md:self-start">↻ Analizar otra</button>
         </div>
       </section>
 

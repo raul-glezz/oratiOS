@@ -25,7 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   <path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3Z" /><path d="M19 11a7 7 0 0 1-14 0M12 18v3" />
                 </svg>
               </span>
-              orati<span className="texto-degradado">OS</span>
+              <span>orati<span className="texto-degradado">OS</span></span>
             </a>
             <span className="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-tinta/70 sm:flex">
               <span className="h-1.5 w-1.5 rounded-full bg-acento shadow-[0_0_8px] shadow-acento" /> El vídeo se procesa en el servidor y se elimina al terminar
