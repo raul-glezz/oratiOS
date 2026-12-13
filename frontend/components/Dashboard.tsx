@@ -62,7 +62,7 @@ function Anillo({ valor }: { valor: number }) {
         <circle cx="80" cy="80" r={r} fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="12" />
         <circle cx="80" cy="80" r={r} fill="none" stroke="url(#g-anillo)" strokeWidth="12" strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={c * (1 - valor / 100)}
-          className="drop-shadow-[0_0_12px_rgba(255,181,71,.5)] transition-[stroke-dashoffset] duration-1000" />
+          className="transition-[stroke-dashoffset] duration-1000" />
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center">
         <div>
@@ -116,7 +116,6 @@ export default function Dashboard({ r, onNueva }: { r: Resultado; onNueva: () =>
     <div className="mx-auto max-w-6xl space-y-8">
       {/* Hero con puntuación */}
       <section className="tarjeta animate-entrar overflow-hidden p-8">
-        <div aria-hidden className="absolute -left-20 -top-20 h-72 w-72 rounded-full bg-foco/20 blur-3xl" />
         <div className="relative flex flex-col items-center gap-8 md:flex-row">
           <Anillo valor={total} />
           <div className="flex-1 text-center md:text-left">
