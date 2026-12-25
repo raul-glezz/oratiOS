@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { usePreferencias } from "./Preferencias";
 
 /*
  * Grupo de barras estilo llamada de iPhone: barras fijas que rebotan en su sitio. Cada barra sigue
@@ -36,13 +37,14 @@ function diagnosticar(suelo: number, picoVoz: number | null): Diagnostico["nivel
   return suelo < -58 ? "bajo" : suelo < -45 ? "medio" : "alto";
 }
 
-const TEXTO = {
-  bajo: { t: "Ruido bajo", c: "text-acento", p: "bg-acento" },
-  medio: { t: "Ruido moderado", c: "text-foco", p: "bg-foco" },
-  alto: { t: "Ruido alto", c: "text-alerta", p: "bg-alerta" },
+const ESTILO = {
+  bajo: { c: "text-acento", p: "bg-acento" },
+  medio: { c: "text-foco", p: "bg-foco" },
+  alto: { c: "text-alerta", p: "bg-alerta" },
 } as const;
 
 export default function OndaAudio({ stream }: { stream: MediaStream | null }) {
+  const { t: m } = usePreferencias();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [diag, setDiag] = useState<Diagnostico>({ nivel: "bajo", snr: null, hablando: false });
 
@@ -146,8 +148,8 @@ export default function OndaAudio({ stream }: { stream: MediaStream | null }) {
     };
   }, [stream]);
 
-  const t = TEXTO[diag.nivel];
-  const detalle = `Ámbar: tu voz · Violeta: ruido de fondo${diag.snr !== null ? ` · tu voz destaca ${diag.snr} dB` : ""}`;
+  const t = { ...ESTILO[diag.nivel], t: m.audio[diag.nivel] };
+  const detalle = `${m.audio.leyenda}${diag.snr !== null ? ` · ${m.audio.destaca(diag.snr)}` : ""}`;
   return (
     <div title={detalle}
       className="flex w-fit items-center gap-2 rounded-full border border-white/10 bg-black/60 py-1 pl-1 pr-2.5 backdrop-blur-md">

@@ -1,15 +1,25 @@
 import type { Config } from "tailwindcss";
+// Los colores se leen de variables CSS (app/globals.css) para que cambien con el tema claro/oscuro.
+const v = (nombre: string) => `rgb(var(--${nombre}) / <alpha-value>)`;
+const acentos = { foco: v("foco"), acento: v("acento"), violeta: v("violeta"), alerta: v("alerta") };
+
 export default {
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
+  darkMode: "class",
   theme: {
     extend: {
       colors: {
-        noche: { DEFAULT: "#0A0E1A", 2: "#111729", 3: "#1A2238" },
-        tinta: "#E9ECF5",
-        foco: "#FFB547",
-        acento: "#2DD4BF",
-        violeta: "#8B7CF6",
-        alerta: "#FF6B6B",
+        noche: { DEFAULT: v("noche"), 2: v("noche-2"), 3: v("noche-3") },
+        tinta: v("tinta"),
+        // Capa: color de bordes y superficies translúcidas (blanco en oscuro, tinta en claro)
+        capa: v("capa"),
+        // Texto sobre botones y fondos de acento: siempre oscuro
+        oscuro: "#0A0E1A",
+        ...acentos,
+      },
+      // Los acentos usados como texto se oscurecen en el tema claro para mantener el contraste
+      textColor: {
+        foco: v("foco-texto"), acento: v("acento-texto"), violeta: v("violeta-texto"), alerta: v("alerta-texto"),
       },
       fontFamily: {
         display: ["var(--font-display)", "system-ui", "sans-serif"],
