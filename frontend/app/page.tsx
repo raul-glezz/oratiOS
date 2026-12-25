@@ -2,19 +2,18 @@
 import { useState } from "react";
 import Dashboard, { Resultado } from "@/components/Dashboard";
 import Recorder from "@/components/Recorder";
+import { usePreferencias } from "@/components/Preferencias";
+import { traducirErrorServidor } from "@/i18n/mensajes";
 
 const API = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") ??
   (process.env.NODE_ENV === "development" ? "http://localhost:8000" : null);
-const PASOS: [string, string][] = [
-  ["en_cola", "En cola"],
-  ["preparando", "Preparando audio y vídeo"],
-  ["transcribiendo", "Transcribiendo tu voz"],
-  ["analizando_audio", "Midiendo ritmo y tono"],
-  ["analizando_video", "Analizando contacto visual"],
-  ["generando_feedback", "Redactando el feedback con el modelo local"],
-];
+const PASOS = ["en_cola", "preparando", "transcribiendo", "analizando_audio", "analizando_video", "generando_feedback"] as const;
+
+/** Error ya traducido para mostrarlo tal cual. */
+class ErrorVisible extends Error {}
 
 export default function Pagina() {
+  const { t, idioma } = usePreferencias();
   const [fase, setFase] = useState<"grabar" | "cargando" | "resultados" | "error">("grabar");
   const [modo, setModo] = useState<"grabar" | "subir">("grabar");
   const [archivo, setArchivo] = useState<File | null>(null);
@@ -27,14 +26,16 @@ export default function Pagina() {
   async function evaluar(video: Blob, nombreArchivo?: string) {
     setFase("cargando"); setProgreso(0); setEstado("en_cola");
     try {
-      if (!API) {
-        throw new Error("Falta configurar NEXT_PUBLIC_API_URL en Vercel y volver a desplegar.");
-      }
+      if (!API) throw new ErrorVisible(t.error.sinApi);
 
       const datos = new FormData();
       datos.append("video", video, nombreArchivo ?? (video.type.includes("mp4") ? "presentacion.mp4" : "presentacion.webm"));
+      datos.append("idioma", idioma); // idioma del feedback del modelo
       const envio = await fetch(`${API}/api/evaluaciones`, { method: "POST", body: datos });
-      if (!envio.ok) throw new Error((await envio.json()).detail ?? "No se pudo enviar el vídeo.");
+      if (!envio.ok) {
+        const detalle = await envio.json().then((j) => j.detail, () => null);
+        throw new ErrorVisible(typeof detalle === "string" ? traducirErrorServidor(detalle, t, idioma) : t.error.envio);
+      }
       const { id } = await envio.json();
 
       for (;;) { // sondeo cada 2 s hasta terminar
@@ -42,46 +43,46 @@ export default function Pagina() {
         const d = await (await fetch(`${API}/api/evaluaciones/${id}`)).json();
         setEstado(d.estado); setProgreso(d.progreso);
         if (d.estado === "completado") { setResultado(d); setFase("resultados"); return; }
-        if (d.estado === "error") throw new Error(d.error ?? "El análisis falló.");
+        if (d.estado === "error") throw new ErrorVisible(traducirErrorServidor(d.error, t, idioma));
       }
     } catch (e) {
-      const mensaje = e instanceof TypeError
-        ? "No se pudo conectar con el servidor de análisis. Comprueba NEXT_PUBLIC_API_URL, que la API esté activa y que CORS permita este dominio."
-        : e instanceof Error ? e.message : "Error desconocido.";
+      const mensaje = e instanceof TypeError ? t.error.conexion
+        : e instanceof ErrorVisible ? e.message : t.error.desconocido;
       setMensaje(mensaje); setFase("error");
     }
   }
 
-  const pasoActual = Math.max(0, PASOS.findIndex(([k]) => k === estado));
+  const pasoActual = Math.max(0, PASOS.findIndex((k) => k === estado));
 
   return (
     <main className="px-6 pb-20 pt-6">
       {fase === "grabar" && (
         <div className="mx-auto max-w-5xl">
           <header className="mx-auto mb-10 max-w-3xl animate-entrar text-center">
-            <p className="etiqueta mb-4 text-foco/80">Tu entrenador de oratoria</p>
+            <p className="etiqueta mb-4 text-foco/80">{t.inicio.antetitulo}</p>
             <h1 className="font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">
-              Sube al escenario.<br /><span className="texto-degradado">La IA te escucha.</span>
+              {t.inicio.titulo1}<br /><span className="texto-degradado">{t.inicio.titulo2}</span>
             </h1>
             <p className="mx-auto mt-5 max-w-xl text-lg text-tinta/65">
-              Graba o sube una presentación de al menos 30 segundos y recibe un análisis de tu ritmo, muletillas, contacto visual y estructura.
+              {t.inicio.intro}
             </p>
+            <p className="mx-auto mt-3 max-w-xl text-sm text-tinta/45">{t.inicio.nota}</p>
           </header>
-          <div className="mx-auto mb-6 flex w-fit rounded-full border border-white/10 bg-white/5 p-1" role="group" aria-label="Cómo añadir la presentación">
+          <div className="mx-auto mb-6 flex w-fit rounded-full border border-capa/10 bg-capa/5 p-1" role="group" aria-label={t.inicio.modo}>
             <button type="button" aria-pressed={modo === "grabar"} onClick={() => setModo("grabar")}
-              className={`rounded-full px-5 py-2 text-sm font-medium transition ${modo === "grabar" ? "bg-foco text-noche" : "text-tinta/65 hover:text-tinta"}`}>
-              Grabar presentación
+              className={`rounded-full px-5 py-2 text-sm font-medium transition ${modo === "grabar" ? "bg-foco text-oscuro" : "text-tinta/65 hover:text-tinta"}`}>
+              {t.inicio.grabar}
             </button>
             <button type="button" aria-pressed={modo === "subir"} onClick={() => setModo("subir")}
-              className={`rounded-full px-5 py-2 text-sm font-medium transition ${modo === "subir" ? "bg-foco text-noche" : "text-tinta/65 hover:text-tinta"}`}>
-              Subir vídeo
+              className={`rounded-full px-5 py-2 text-sm font-medium transition ${modo === "subir" ? "bg-foco text-oscuro" : "text-tinta/65 hover:text-tinta"}`}>
+              {t.inicio.subir}
             </button>
           </div>
           <div className="animate-entrar [animation-delay:.15s]">
             {modo === "grabar" ? <Recorder onFinish={evaluar} /> : (
               <section className="tarjeta mx-auto max-w-3xl text-center">
-                <h2 className="font-display text-2xl font-bold">Analiza una presentación grabada</h2>
-                <p className="mt-2 text-sm text-tinta/60">Elige un vídeo MP4 o WebM de al menos 30 segundos.</p>
+                <h2 className="font-display text-2xl font-bold">{t.inicio.subirTitulo}</h2>
+                <p className="mt-2 text-sm text-tinta/60">{t.inicio.subirTexto}</p>
                 <div className="mt-6">
                   <input
                     id="video-presentacion"
@@ -93,7 +94,7 @@ export default function Pagina() {
                       setErrorArchivo("");
                       if (seleccionado && !/\.(mp4|webm)$/i.test(seleccionado.name)) {
                         setArchivo(null);
-                        setErrorArchivo("Selecciona un archivo con formato MP4 o WebM.");
+                        setErrorArchivo(t.inicio.formatoInvalido);
                         e.target.value = "";
                         return;
                       }
@@ -102,7 +103,7 @@ export default function Pagina() {
                   />
                   <label htmlFor="video-presentacion"
                     className="btn-secundario cursor-pointer peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-acento peer-focus-visible:outline-offset-2">
-                    Elegir vídeo
+                    {t.inicio.elegir}
                   </label>
                   {archivo && (
                     <p className="mt-3 break-all text-sm text-tinta/70">
@@ -113,21 +114,16 @@ export default function Pagina() {
                 </div>
                 <button type="button" onClick={() => archivo && evaluar(archivo, archivo.name)} disabled={!archivo}
                   className="btn-primario mt-6">
-                  Analizar vídeo
+                  {t.inicio.analizar}
                 </button>
               </section>
             )}
           </div>
           <ul className="mx-auto mt-12 grid max-w-4xl animate-entrar gap-4 [animation-delay:.3s] sm:grid-cols-4">
-            {[
-              ["🎙️", "Ritmo y tono", "Palabras por minuto y variación de voz"],
-              ["💬", "Muletillas", "Detectadas en la transcripción"],
-              ["👁️", "Mirada", "Cuánto miras a la cámara"],
-              ["🧠", "Estructura", "Feedback de un LLM local"],
-            ].map(([i, t, d]) => (
-              <li key={t} className="tarjeta p-4 text-sm">
+            {t.inicio.tarjetas.map(([i, titulo, d]) => (
+              <li key={i} className="tarjeta p-4 text-sm">
                 <span className="text-2xl">{i}</span>
-                <p className="mt-2 font-semibold">{t}</p>
+                <p className="mt-2 font-semibold">{titulo}</p>
                 <p className="text-tinta/55">{d}</p>
               </li>
             ))}
@@ -143,25 +139,25 @@ export default function Pagina() {
                 style={{ animationDelay: `${(i % 5) * 0.12 - i * 0.05}s` }} />
             ))}
           </div>
-          <h1 className="font-display text-3xl font-bold">Analizando tu presentación</h1>
-          <p className="mt-2 text-tinta/60">El análisis se procesa en el servidor. Puede tardar un par de minutos.</p>
+          <h1 className="font-display text-3xl font-bold">{t.carga.titulo}</h1>
+          <p className="mt-2 text-tinta/60">{t.carga.texto}</p>
 
-          <div className="mt-8 h-2 overflow-hidden rounded-full bg-white/10">
+          <div className="mt-8 h-2 overflow-hidden rounded-full bg-capa/10">
             <div className="h-full rounded-full bg-gradient-to-r from-violeta via-foco to-[#FF8A5B] transition-all duration-700"
               style={{ width: `${Math.max(progreso, 3)}%` }} />
           </div>
           <p className="mt-2 text-right font-display text-sm font-bold text-foco">{Math.round(progreso)}%</p>
 
           <ol className="tarjeta mt-6 space-y-3 text-left">
-            {PASOS.map(([k, t], i) => {
+            {PASOS.map((k, i) => {
               const hecho = i < pasoActual, activo = i === pasoActual;
               return (
                 <li key={k} className={`flex items-center gap-3 text-sm transition ${hecho ? "text-tinta/50" : activo ? "font-semibold text-tinta" : "text-tinta/30"}`}>
                   <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs ${
-                    hecho ? "bg-acento/20 text-acento" : activo ? "bg-foco text-noche shadow-[0_0_16px] shadow-foco/60" : "border border-white/15"}`}>
+                    hecho ? "bg-acento/20 text-acento" : activo ? "bg-foco text-oscuro shadow-[0_0_16px] shadow-foco/60" : "border border-capa/15"}`}>
                     {hecho ? "✓" : i + 1}
                   </span>
-                  {t}{activo && <span className="ml-auto h-2 w-2 animate-ping rounded-full bg-foco" />}
+                  {t.carga.pasos[k]}{activo && <span className="ml-auto h-2 w-2 animate-ping rounded-full bg-foco" />}
                 </li>
               );
             })}
@@ -174,9 +170,9 @@ export default function Pagina() {
       {fase === "error" && (
         <div className="tarjeta mx-auto max-w-md animate-entrar text-center">
           <span className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-alerta/15 text-2xl text-alerta">!</span>
-          <h1 className="font-display text-2xl font-bold">Algo no ha ido bien</h1>
+          <h1 className="font-display text-2xl font-bold">{t.error.titulo}</h1>
           <p role="alert" className="mt-2 text-tinta/70">{mensaje}</p>
-          <button onClick={() => setFase("grabar")} className="btn-primario mt-6">Volver</button>
+          <button onClick={() => setFase("grabar")} className="btn-primario mt-6">{t.error.volver}</button>
         </div>
       )}
     </main>

@@ -225,3 +225,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Generados: los copia `npm install` (postinstall) o los crea Next.js
+frontend/public/mediapipe/wasm/
+frontend/next-env.d.ts

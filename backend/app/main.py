@@ -4,7 +4,7 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import CORS_ORIGINS, UPLOAD_DIR
@@ -28,7 +28,8 @@ def health():
 
 
 @app.post("/api/evaluaciones", status_code=202)
-def crear_evaluacion(video: UploadFile = File(...)):
+def crear_evaluacion(video: UploadFile = File(...), idioma: str = Form("es")):
+    idioma = idioma if idioma in {"es", "en"} else "es"  # idioma del feedback del LLM
     nombre = video.filename or ""
     ext = Path(nombre).suffix.lower()
     tipo = video.content_type or ""
@@ -45,7 +46,7 @@ def crear_evaluacion(video: UploadFile = File(...)):
     with SessionLocal() as db:
         db.add(Evaluacion(id=eval_id, ruta_video=str(ruta)))
         db.commit()
-    procesar_evaluacion.delay(str(eval_id))
+    procesar_evaluacion.delay(str(eval_id), idioma)
     return {"id": str(eval_id)}
 
 

@@ -98,13 +98,20 @@ El comando `tailscale up` mostrará un enlace de autenticación si aún no has i
 Desde una terminal, en la carpeta raíz del repositorio:
 
 ```bash
-cp .env.home.example .env.home.local
-nano .env.home.local
+cat > .env.home.local <<EOF
+POSTGRES_USER=oratoria
+POSTGRES_PASSWORD=$(openssl rand -hex 32)
+POSTGRES_DB=oratoria
+API_DOMAIN=unused.invalid
+CORS_ORIGINS=https://oratios.vercel.app
+OLLAMA_MODEL=mistral:7b
+WHISPER_MODEL=small
+EOF
 ```
 
-Cambia `POSTGRES_PASSWORD` por una contraseña larga formada por letras y números. Puedes generarla con `openssl rand -hex 32`. No compartas ni subas `.env.home.local` a GitHub; ese nombre de archivo está excluido por `.gitignore`.
+El comando genera una contraseña aleatoria para `POSTGRES_PASSWORD`. No compartas ni subas `.env.home.local` a GitHub; ese nombre de archivo está excluido por `.gitignore`. Si ya tenías un `.env.home.local` y una base de datos creada, no lo vuelvas a generar: PostgreSQL conserva la contraseña con la que se creó el volumen.
 
-La plantilla ya contiene:
+El archivo contiene además:
 
 - `CORS_ORIGINS=https://oratios.vercel.app`: el origen exacto del frontend.
 - `OLLAMA_MODEL=mistral:7b` y `WHISPER_MODEL=small`: los modelos utilizados por defecto.

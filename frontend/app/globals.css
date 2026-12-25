@@ -2,26 +2,45 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  @apply min-h-screen bg-noche font-sans text-tinta antialiased;
+/* Paleta del tema claro (por defecto si no hay JavaScript) */
+:root {
+  --noche: 247 245 240; --noche-2: 255 255 255; --noche-3: 236 233 226;
+  --tinta: 20 26 43; --capa: 20 26 43;
+  --foco: 255 181 71; --acento: 45 212 191; --violeta: 139 124 246; --alerta: 255 107 107;
+  --foco-texto: 180 83 9; --acento-texto: 15 118 110; --violeta-texto: 91 75 219; --alerta-texto: 200 40 40;
+  --tarjeta-fondo: rgb(255 255 255 / .72);
+  --tarjeta-sombra: inset 0 1px 0 0 rgb(255 255 255 / .8), 0 20px 50px -24px rgb(20 26 43 / .22);
 }
-:focus-visible { outline: 2px solid #2DD4BF; outline-offset: 3px; }
+/* Tema oscuro, y zonas que siempre se ven oscuras (el visor de la cámara) */
+.dark, .tema-oscuro {
+  --noche: 10 14 26; --noche-2: 17 23 41; --noche-3: 26 34 56;
+  --tinta: 233 236 245; --capa: 255 255 255;
+  --foco-texto: 255 181 71; --acento-texto: 45 212 191; --violeta-texto: 139 124 246; --alerta-texto: 255 107 107;
+  --tarjeta-fondo: rgb(255 255 255 / .04);
+  --tarjeta-sombra: inset 0 1px 0 0 rgb(255 255 255 / .06), 0 20px 50px -20px rgb(0 0 0 / .6);
+}
+
+body {
+  @apply min-h-screen bg-noche font-sans text-tinta antialiased transition-colors duration-300;
+}
+:focus-visible { outline: 2px solid rgb(var(--acento-texto)); outline-offset: 3px; }
 ::selection { background: rgb(255 181 71 / .35); }
 
 @layer components {
   /* Tarjeta con efecto cristal y borde luminoso sutil */
   .tarjeta {
-    @apply relative rounded-2xl border border-white/10 bg-white/[0.04] p-6 backdrop-blur-xl;
-    box-shadow: inset 0 1px 0 0 rgb(255 255 255 / .06), 0 20px 50px -20px rgb(0 0 0 / .6);
+    @apply relative rounded-2xl border border-capa/10 p-6 backdrop-blur-xl;
+    background-color: var(--tarjeta-fondo);
+    box-shadow: var(--tarjeta-sombra);
   }
   .etiqueta { @apply text-xs font-medium uppercase tracking-[0.16em] text-tinta/50; }
   .btn-primario {
-    @apply inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-foco to-[#FF8A5B] px-6 py-3 font-semibold text-noche
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-foco to-[#FF8A5B] px-6 py-3 font-semibold text-oscuro
       shadow-[0_10px_30px_-10px_rgb(255_181_71/.7)] transition hover:brightness-110 active:scale-[.98] disabled:opacity-40 disabled:shadow-none;
   }
   .btn-secundario {
-    @apply inline-flex items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 py-2.5 font-medium
-      transition hover:border-white/30 hover:bg-white/10;
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-capa/15 bg-capa/5 px-5 py-2.5 font-medium
+      transition hover:border-capa/30 hover:bg-capa/10;
   }
   .texto-degradado {
     @apply bg-gradient-to-r from-foco via-[#FF8A5B] to-violeta bg-clip-text text-transparent;

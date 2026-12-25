@@ -2,6 +2,7 @@
 import {
   Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
+import { usePreferencias } from "./Preferencias";
 
 type Seccion = { presente: boolean; comentario: string };
 export type Resultado = {
@@ -20,8 +21,19 @@ export type Resultado = {
   };
 };
 
-const ETIQUETAS = { introduccion: "Introducción", desarrollo: "Desarrollo", conclusion: "Conclusión" } as const;
-const C = { foco: "#FFB547", acento: "#2DD4BF", violeta: "#8B7CF6", alerta: "#FF6B6B", tenue: "rgba(233,236,245,.18)" };
+const SECCIONES = ["introduccion", "desarrollo", "conclusion"] as const;
+const C = { foco: "#FFB547", acento: "#2DD4BF", violeta: "#8B7CF6", alerta: "#FF6B6B" };
+type Tono = "foco" | "acento" | "violeta" | "alerta";
+const TEXTO_TONO: Record<Tono, string> = { foco: "text-foco", acento: "text-acento", violeta: "text-violeta", alerta: "text-alerta" };
+
+/** Colores de ejes, rejilla y tooltip según el tema. */
+function paleta(oscuro: boolean) {
+  return oscuro
+    ? { texto: "rgba(233,236,245,.5)", rejilla: "rgba(255,255,255,.06)", pista: "rgba(255,255,255,.08)", tenue: "rgba(233,236,245,.18)",
+        fondo: "#111729", borde: "rgba(255,255,255,.12)", tinta: "#E9ECF5", tintaSuave: "rgba(233,236,245,.6)", contorno: "#0A0E1A" }
+    : { texto: "rgba(20,26,43,.55)", rejilla: "rgba(20,26,43,.08)", pista: "rgba(20,26,43,.08)", tenue: "rgba(20,26,43,.18)",
+        fondo: "#FFFFFF", borde: "rgba(20,26,43,.12)", tinta: "#141A2B", tintaSuave: "rgba(20,26,43,.6)", contorno: "#FFFFFF" };
+}
 const PPM_MIN = 130, PPM_MAX = 160;
 
 const limitar = (x: number) => Math.max(0, Math.min(100, x));
@@ -32,24 +44,20 @@ function puntuar(r: Resultado) {
   const desvio = ppm < PPM_MIN ? PPM_MIN - ppm : ppm > PPM_MAX ? ppm - PPM_MAX : 0;
   const muletillasMin = r.muletillas.total / Math.max(r.duracion_s / 60, 0.5);
   const partes = {
-    Ritmo: limitar(100 - desvio * 2),
-    Mirada: limitar(r.vision.contacto_visual_pct),
-    Fluidez: limitar(100 - muletillasMin * 15),
-    Estructura: (Object.values(r.feedback.estructura).filter((s) => s.presente).length / 3) * 100,
-    Concisión: limitar(r.feedback.concision.puntuacion * 10),
+    ritmo: limitar(100 - desvio * 2),
+    mirada: limitar(r.vision.contacto_visual_pct),
+    fluidez: limitar(100 - muletillasMin * 15),
+    estructura: (Object.values(r.feedback.estructura).filter((s) => s.presente).length / 3) * 100,
+    concision: limitar(r.feedback.concision.puntuacion * 10),
   };
   const vals = Object.values(partes);
   return { total: Math.round(vals.reduce((a, b) => a + b, 0) / vals.length), partes, muletillasMin };
 }
 
-function veredicto(n: number) {
-  if (n >= 85) return ["¡Brillante!", "Tienes el escenario dominado."];
-  if (n >= 70) return ["Muy bien", "Con unos ajustes, estarás a otro nivel."];
-  if (n >= 50) return ["Buen punto de partida", "Hay margen claro de mejora: mira las recomendaciones."];
-  return ["A practicar", "Cada ensayo cuenta. Empieza por las áreas de mejora."];
-}
+/** Índice del veredicto en `t.panel.veredictos`. */
+const veredicto = (n: number) => (n >= 85 ? 0 : n >= 70 ? 1 : n >= 50 ? 2 : 3);
 
-function Anillo({ valor }: { valor: number }) {
+function Anillo({ valor, pista, de100 }: { valor: number; pista: string; de100: string }) {
   const r = 70, c = 2 * Math.PI * r;
   return (
     <div className="relative h-44 w-44 shrink-0">
@@ -59,7 +67,7 @@ function Anillo({ valor }: { valor: number }) {
             <stop offset="0%" stopColor={C.foco} /><stop offset="60%" stopColor="#FF8A5B" /><stop offset="100%" stopColor={C.violeta} />
           </linearGradient>
         </defs>
-        <circle cx="80" cy="80" r={r} fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="12" />
+        <circle cx="80" cy="80" r={r} fill="none" stroke={pista} strokeWidth="12" />
         <circle cx="80" cy="80" r={r} fill="none" stroke="url(#g-anillo)" strokeWidth="12" strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={c * (1 - valor / 100)}
           className="transition-[stroke-dashoffset] duration-1000" />
@@ -67,7 +75,7 @@ function Anillo({ valor }: { valor: number }) {
       <div className="absolute inset-0 grid place-items-center text-center">
         <div>
           <p className="font-display text-5xl font-extrabold leading-none">{valor}</p>
-          <p className="mt-1 text-xs text-tinta/50">de 100</p>
+          <p className="mt-1 text-xs text-tinta/50">{de100}</p>
         </div>
       </div>
     </div>
@@ -75,13 +83,13 @@ function Anillo({ valor }: { valor: number }) {
 }
 
 function Metrica({ icono, etiqueta, valor, nota, tono, retraso }:
-  { icono: string; etiqueta: string; valor: string | number; nota: string; tono: string; retraso: number }) {
+  { icono: string; etiqueta: string; valor: string | number; nota: string; tono: Tono; retraso: number }) {
   return (
-    <div className="tarjeta group animate-entrar overflow-hidden transition hover:-translate-y-1 hover:border-white/20" style={{ animationDelay: `${retraso}s` }}>
-      <div aria-hidden className="absolute -right-8 -top-8 h-24 w-24 rounded-full opacity-30 blur-2xl transition group-hover:opacity-50" style={{ background: tono }} />
+    <div className="tarjeta group animate-entrar overflow-hidden transition hover:-translate-y-1 hover:border-capa/20" style={{ animationDelay: `${retraso}s` }}>
+      <div aria-hidden className="absolute -right-8 -top-8 h-24 w-24 rounded-full opacity-30 blur-2xl transition group-hover:opacity-50" style={{ background: C[tono] }} />
       <dt className="etiqueta flex items-center gap-2"><span className="text-base">{icono}</span>{etiqueta}</dt>
       <dd className="mt-3 font-display text-4xl font-bold capitalize">{valor}</dd>
-      <dd className="mt-1 text-sm font-medium" style={{ color: tono }}>{nota}</dd>
+      <dd className={`mt-1 text-sm font-medium ${TEXTO_TONO[tono]}`}>{nota}</dd>
     </div>
   );
 }
@@ -95,21 +103,24 @@ function Titulo({ id, children, sub }: { id?: string; children: React.ReactNode;
   );
 }
 
-const estiloTooltip = {
-  contentStyle: { background: "#111729", border: "1px solid rgba(255,255,255,.12)", borderRadius: 12, color: "#E9ECF5" },
-  itemStyle: { color: "#E9ECF5" }, labelStyle: { color: "rgba(233,236,245,.6)" },
-};
-
 export default function Dashboard({ r, onNueva }: { r: Resultado; onNueva: () => void }) {
+  const { t: m, oscuro } = usePreferencias();
+  const t = m.panel;
+  const P = paleta(oscuro);
+  const estiloTooltip = {
+    contentStyle: { background: P.fondo, border: `1px solid ${P.borde}`, borderRadius: 12, color: P.tinta },
+    itemStyle: { color: P.tinta }, labelStyle: { color: P.tintaSuave },
+  };
   const { acustico: a, vision: v, feedback: f } = r;
   const { total, partes, muletillasMin } = puntuar(r);
-  const [titulo, frase] = veredicto(total);
+  const [titulo, frase] = t.veredictos[veredicto(total)];
   const donut = [
-    { nombre: "A cámara", valor: v.contacto_visual_pct, color: C.acento },
-    { nombre: "Hacia abajo", valor: v.mirando_abajo_pct, color: C.violeta },
-    { nombre: "Otros lados", valor: v.otros_pct, color: C.tenue },
+    { nombre: t.aCamara, valor: v.contacto_visual_pct, color: C.acento },
+    { nombre: t.abajo, valor: v.mirando_abajo_pct, color: C.violeta },
+    { nombre: t.otros, valor: v.otros_pct, color: P.tenue },
   ];
-  const ppmNota = a.ppm < PPM_MIN ? ["Algo lento", C.foco] : a.ppm > PPM_MAX ? ["Algo rápido", C.foco] : ["Ritmo ideal", C.acento];
+  const ppmNota: [string, Tono] = a.ppm < PPM_MIN ? [t.lento, "foco"] : a.ppm > PPM_MAX ? [t.rapido, "foco"] : [t.ideal, "acento"];
+  const muletillasTono: Tono = muletillasMin <= 2 ? "acento" : muletillasMin <= 5 ? "foco" : "alerta";
   const mm = Math.floor(r.duracion_s / 60), ss = Math.round(r.duracion_s % 60);
 
   return (
@@ -117,39 +128,39 @@ export default function Dashboard({ r, onNueva }: { r: Resultado; onNueva: () =>
       {/* Hero con puntuación */}
       <section className="tarjeta animate-entrar overflow-hidden p-8">
         <div className="relative flex flex-col items-center gap-8 md:flex-row">
-          <Anillo valor={total} />
+          <Anillo valor={total} pista={P.pista} de100={t.de100} />
           <div className="flex-1 text-center md:text-left">
-            <p className="etiqueta text-foco/80">Puntuación global · orientativa</p>
+            <p className="etiqueta text-foco/80">{t.puntuacion}</p>
             <h1 className="mt-2 font-display text-4xl font-extrabold tracking-tight sm:text-5xl">{titulo}</h1>
             <p className="mt-2 text-lg text-tinta/65">{frase}</p>
-            <p className="mt-1 text-sm text-tinta/45">Presentación de {mm > 0 ? `${mm} min ` : ""}{ss} s analizada localmente.</p>
+            <p className="mt-1 text-sm text-tinta/45">{t.duracion(mm, ss)}</p>
             <div className="mt-6 flex flex-wrap justify-center gap-2 md:justify-start">
-              {Object.entries(partes).map(([k, val]) => (
-                <span key={k} className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs">
+              {(Object.keys(partes) as (keyof typeof partes)[]).map((k) => { const val = partes[k]; return (
+                <span key={k} className="flex items-center gap-2 rounded-full border border-capa/10 bg-capa/5 px-3 py-1 text-xs">
                   <span className="h-1.5 w-1.5 rounded-full" style={{ background: val >= 70 ? C.acento : val >= 45 ? C.foco : C.alerta }} />
-                  {k} <b className="font-semibold">{Math.round(val)}</b>
+                  {t.partes[k]} <b className="font-semibold">{Math.round(val)}</b>
                 </span>
-              ))}
+              ); })}
             </div>
           </div>
-          <button onClick={onNueva} className="btn-primario self-center md:self-start">↻ Analizar otra</button>
+          <button onClick={onNueva} className="btn-primario self-center md:self-start">{t.otra}</button>
         </div>
       </section>
 
       {/* Métricas clave */}
       <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Metrica icono="⚡" etiqueta="Palabras/min" valor={a.ppm} nota={ppmNota[0]} tono={ppmNota[1]} retraso={0.05} />
-        <Metrica icono="🎵" etiqueta="Tono" valor={a.tono} nota={`±${a.f0_desv_semitonos.toFixed(1)} semitonos`} tono={C.violeta} retraso={0.1} />
-        <Metrica icono="⏸️" etiqueta="Pausas > 2 s" valor={a.pausas_mayores_2s}
-          nota={a.pausas_mayores_2s <= 3 ? "Pausas bien medidas" : "Demasiados silencios"} tono={a.pausas_mayores_2s <= 3 ? C.acento : C.foco} retraso={0.15} />
-        <Metrica icono="💬" etiqueta="Muletillas" valor={r.muletillas.total}
-          nota={`${muletillasMin.toFixed(1)} por minuto`} tono={muletillasMin <= 2 ? C.acento : muletillasMin <= 5 ? C.foco : C.alerta} retraso={0.2} />
+        <Metrica icono="⚡" etiqueta={t.ppm} valor={a.ppm} nota={ppmNota[0]} tono={ppmNota[1]} retraso={0.05} />
+        <Metrica icono="🎵" etiqueta={t.tono} valor={t.tonos[a.tono] ?? a.tono} nota={t.semitonos(a.f0_desv_semitonos.toFixed(1))} tono="violeta" retraso={0.1} />
+        <Metrica icono="⏸️" etiqueta={t.pausas} valor={a.pausas_mayores_2s}
+          nota={a.pausas_mayores_2s <= 3 ? t.pausasBien : t.pausasMal} tono={a.pausas_mayores_2s <= 3 ? "acento" : "foco"} retraso={0.15} />
+        <Metrica icono="💬" etiqueta={t.muletillas} valor={r.muletillas.total}
+          nota={t.porMinuto(muletillasMin.toFixed(1))} tono={muletillasTono} retraso={0.2} />
       </dl>
 
       {/* Gráficas */}
       <section className="grid gap-4 md:grid-cols-5">
         <div className="tarjeta md:col-span-3">
-          <Titulo sub={`Palabras por minuto cada 10 s. La franja (${PPM_MIN}–${PPM_MAX}) es un ritmo cómodo.`}>Ritmo</Titulo>
+          <Titulo sub={t.ritmoSub(PPM_MIN, PPM_MAX)}>{t.ritmo}</Titulo>
           <div className="h-64">
             <ResponsiveContainer>
               <AreaChart data={a.ppm_serie} margin={{ left: -16, right: 8, top: 8 }}>
@@ -158,20 +169,20 @@ export default function Dashboard({ r, onNueva }: { r: Resultado; onNueva: () =>
                     <stop offset="0%" stopColor={C.foco} stopOpacity={0.45} /><stop offset="100%" stopColor={C.foco} stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
+                <CartesianGrid stroke={P.rejilla} vertical={false} />
                 <ReferenceArea y1={PPM_MIN} y2={PPM_MAX} fill={C.acento} fillOpacity={0.1} stroke={C.acento} strokeOpacity={0.25} strokeDasharray="4 4" />
-                <XAxis dataKey="t" unit=" s" tick={{ fill: "rgba(233,236,245,.5)", fontSize: 12 }} axisLine={false} tickLine={false} />
-                <YAxis domain={[0, "dataMax + 30"]} tick={{ fill: "rgba(233,236,245,.5)", fontSize: 12 }} axisLine={false} tickLine={false} />
-                <Tooltip {...estiloTooltip} cursor={{ stroke: "rgba(255,255,255,.2)" }} />
-                <Area dataKey="ppm" name="PPM" type="monotone" stroke={C.foco} strokeWidth={3} fill="url(#g-ppm)"
-                  activeDot={{ r: 5, fill: C.foco, stroke: "#0A0E1A", strokeWidth: 2 }} />
+                <XAxis dataKey="t" unit=" s" tick={{ fill: P.texto, fontSize: 12 }} axisLine={false} tickLine={false} />
+                <YAxis domain={[0, "dataMax + 30"]} tick={{ fill: P.texto, fontSize: 12 }} axisLine={false} tickLine={false} />
+                <Tooltip {...estiloTooltip} cursor={{ stroke: P.borde }} />
+                <Area dataKey="ppm" name={t.ppmCorto} type="monotone" stroke={C.foco} strokeWidth={3} fill="url(#g-ppm)"
+                  activeDot={{ r: 5, fill: C.foco, stroke: P.contorno, strokeWidth: 2 }} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
         <div className="tarjeta md:col-span-2">
-          <Titulo sub="¿Hacia dónde mirabas mientras hablabas?">Contacto visual</Titulo>
+          <Titulo sub={t.contactoSub}>{t.contacto}</Titulo>
           <div className="relative h-52">
             <ResponsiveContainer>
               <PieChart>
@@ -185,7 +196,7 @@ export default function Dashboard({ r, onNueva }: { r: Resultado; onNueva: () =>
             <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
               <div>
                 <p className="font-display text-3xl font-bold text-acento">{v.contacto_visual_pct}%</p>
-                <p className="text-xs text-tinta/50">a cámara</p>
+                <p className="text-xs text-tinta/50">{t.aCamaraCorto}</p>
               </div>
             </div>
           </div>
@@ -202,7 +213,7 @@ export default function Dashboard({ r, onNueva }: { r: Resultado; onNueva: () =>
       {/* Transcripción */}
       <section aria-labelledby="t-trans" className="tarjeta">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <Titulo id="t-trans" sub="Las muletillas aparecen resaltadas.">Transcripción</Titulo>
+          <Titulo id="t-trans" sub={t.transcripcionSub}>{t.transcripcion}</Titulo>
           {r.muletillas.total > 0 && (
             <div className="flex flex-wrap gap-2">
               {Object.entries(r.muletillas.por_palabra).sort((x, y) => y[1] - x[1]).map(([k, n]) => (
@@ -224,20 +235,20 @@ export default function Dashboard({ r, onNueva }: { r: Resultado; onNueva: () =>
 
       {/* Feedback del LLM */}
       <section aria-labelledby="t-fb" className="space-y-4">
-        <Titulo id="t-fb" sub="Generado por el modelo de lenguaje local a partir de tu transcripción.">Análisis del discurso</Titulo>
+        <Titulo id="t-fb" sub={t.discursoSub}>{t.discurso}</Titulo>
 
         <ol className="grid gap-4 md:grid-cols-3">
-          {(Object.keys(ETIQUETAS) as (keyof typeof ETIQUETAS)[]).map((k, i) => {
+          {SECCIONES.map((k, i) => {
             const ok = f.estructura[k].presente;
             return (
               <li key={k} className="tarjeta">
                 <div className="flex items-center justify-between">
-                  <span className="font-display text-4xl font-extrabold text-white/10">0{i + 1}</span>
+                  <span className="font-display text-4xl font-extrabold text-capa/10">0{i + 1}</span>
                   <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ok ? "bg-acento/15 text-acento" : "bg-alerta/15 text-alerta"}`}>
-                    {ok ? "✓ Presente" : "✕ Falta"}
+                    {ok ? t.presente : t.falta}
                   </span>
                 </div>
-                <h3 className="mt-2 font-display text-lg font-bold">{ETIQUETAS[k]}</h3>
+                <h3 className="mt-2 font-display text-lg font-bold">{t.secciones[k]}</h3>
                 <p className="mt-1 text-sm text-tinta/65">{f.estructura[k].comentario}</p>
               </li>
             );
@@ -246,13 +257,13 @@ export default function Dashboard({ r, onNueva }: { r: Resultado; onNueva: () =>
 
         <div className="tarjeta flex flex-col gap-4 sm:flex-row sm:items-center">
           <div className="shrink-0">
-            <p className="etiqueta">Concisión</p>
+            <p className="etiqueta">{t.concision}</p>
             <p className="font-display text-4xl font-extrabold">{f.concision.puntuacion}<span className="text-xl text-tinta/40">/10</span></p>
           </div>
           <div className="flex-1">
             <div className="mb-3 flex gap-1" aria-hidden>
               {Array.from({ length: 10 }).map((_, i) => (
-                <span key={i} className={`h-2 flex-1 rounded-full ${i < f.concision.puntuacion ? "bg-gradient-to-r from-foco to-[#FF8A5B]" : "bg-white/10"}`} />
+                <span key={i} className={`h-2 flex-1 rounded-full ${i < f.concision.puntuacion ? "bg-gradient-to-r from-foco to-[#FF8A5B]" : "bg-capa/10"}`} />
               ))}
             </div>
             <p className="text-sm text-tinta/70">{f.concision.comentario}</p>
@@ -261,7 +272,7 @@ export default function Dashboard({ r, onNueva }: { r: Resultado; onNueva: () =>
 
         <div className="grid gap-4 md:grid-cols-2">
           <div className="tarjeta border-acento/20 bg-gradient-to-br from-acento/10 to-transparent">
-            <h3 className="mb-4 flex items-center gap-2 font-display text-lg font-bold text-acento">✦ Puntos fuertes</h3>
+            <h3 className="mb-4 flex items-center gap-2 font-display text-lg font-bold text-acento">{t.fuertes}</h3>
             <ul className="space-y-3">
               {f.puntos_fuertes.map((t, i) => (
                 <li key={i} className="flex gap-3 text-sm">
@@ -271,7 +282,7 @@ export default function Dashboard({ r, onNueva }: { r: Resultado; onNueva: () =>
             </ul>
           </div>
           <div className="tarjeta border-foco/20 bg-gradient-to-br from-foco/10 to-transparent">
-            <h3 className="mb-4 flex items-center gap-2 font-display text-lg font-bold text-foco">➜ Áreas de mejora</h3>
+            <h3 className="mb-4 flex items-center gap-2 font-display text-lg font-bold text-foco">{t.mejora}</h3>
             <ul className="space-y-3">
               {f.areas_mejora.map((t, i) => (
                 <li key={i} className="flex gap-3 text-sm">
