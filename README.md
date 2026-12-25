@@ -23,6 +23,8 @@ El navegador debe poder alcanzar la API configurada en `NEXT_PUBLIC_API_URL`. Ad
 
 La aplicación permite grabar desde el navegador o subir una presentación existente en formato MP4 o WebM. En ambos casos, el vídeo debe durar al menos 30 segundos.
 
+La interfaz está en inglés por defecto y se puede cambiar a español desde la barra superior; el feedback del modelo se genera en el idioma elegido. También se puede elegir tema claro, oscuro o el del sistema. El análisis de voz admite presentaciones en español.
+
 El despliegue Docker para una VM ARM está en `docker-compose.production.yml`. El vídeo se envía al servidor de la API para su análisis y se elimina al terminar el procesamiento.
 
 ### Backend en tu PC con acceso privado (Windows)
@@ -30,14 +32,22 @@ El despliegue Docker para una VM ARM está en `docker-compose.production.yml`. E
 Esta opción mantiene la API accesible solo desde dispositivos conectados a tu red privada de Tailscale. No abras puertos del router ni actives Tailscale Funnel. El PC debe permanecer encendido, conectado a Internet y con Docker Desktop y Tailscale activos. Con 32 GB de RAM puedes ejecutar los servicios y los modelos configurados; el análisis puede tardar según la CPU/GPU.
 
 1. Instala Docker Desktop con WSL 2 y Tailscale en el PC. Inicia sesión en Tailscale con tu cuenta personal; instala e inicia sesión con la misma cuenta en cualquier otro dispositivo desde el que quieras usar la app.
-2. Copia la plantilla de entorno y edítala:
+2. Crea el archivo de entorno (no se sube al repositorio) y edítalo:
 
    ```powershell
-   Copy-Item .env.home.example .env.home.local
+   @"
+   POSTGRES_USER=oratoria
+   POSTGRES_PASSWORD=cambia-esto
+   POSTGRES_DB=oratoria
+   API_DOMAIN=unused.invalid
+   CORS_ORIGINS=https://oratios.vercel.app
+   OLLAMA_MODEL=mistral:7b
+   WHISPER_MODEL=small
+   "@ | Set-Content -Encoding ascii .env.home.local
    notepad .env.home.local
    ```
 
-   Cambia `POSTGRES_PASSWORD` por una contraseña larga formada por letras y números. `CORS_ORIGINS` ya está puesto para `https://oratios.vercel.app`; `API_DOMAIN` es un valor no utilizado por esta configuración.
+   Cambia `POSTGRES_PASSWORD` por una contraseña larga formada por letras y números. `API_DOMAIN` es un valor no utilizado por esta configuración.
 3. En PowerShell, desde la raíz del repositorio, construye e inicia el backend:
 
    ```powershell
@@ -67,10 +77,18 @@ Esta configuración usa una VM ARM Always Free con Docker Compose. Oracle anunci
 2. Instala Docker Engine con el plugin de Compose, clona este repositorio en la VM y crea el archivo de entorno:
 
    ```sh
-   cp .env.production.example .env.production
+   cat > .env.production <<EOF
+   POSTGRES_USER=oratoria
+   POSTGRES_PASSWORD=$(openssl rand -hex 32)
+   POSTGRES_DB=oratoria
+   API_DOMAIN=api.example.com
+   CORS_ORIGINS=https://your-project.vercel.app
+   OLLAMA_MODEL=mistral:7b
+   WHISPER_MODEL=small
+   EOF
    ```
 
-3. Edita `.env.production`: pon un subdominio cuyo registro DNS apunte a la IP pública de la VM en `API_DOMAIN`, la URL exacta de producción de Vercel en `CORS_ORIGINS`, y cambia `POSTGRES_PASSWORD` por una contraseña aleatoria hexadecimal (por ejemplo, generada con `openssl rand -hex 32`).
+3. Edita `.env.production`: pon un subdominio cuyo registro DNS apunte a la IP pública de la VM en `API_DOMAIN`, la URL exacta de producción de Vercel en `CORS_ORIGINS`, y comprueba que `POSTGRES_PASSWORD` contiene la contraseña aleatoria generada.
 4. Construye e inicia los servicios:
 
    ```sh
@@ -83,4 +101,4 @@ Esta configuración usa una VM ARM Always Free con Docker Compose. Oracle anunci
 
 La API todavía no tiene autenticación ni límites de uso por persona. `CORS_ORIGINS` solo controla qué sitios pueden hacer llamadas desde el navegador; no protege la API frente a llamadas directas. No la publiques para uso abierto sin añadir controles contra abuso.
 
-Para desarrollo local, copia `frontend/.env.local.example` a `frontend/.env.local` y usa `http://localhost:8000` como URL de API.
+Para desarrollo local, el frontend usa `http://localhost:8000` como URL de API si no se define `NEXT_PUBLIC_API_URL`. Para usar otra, créala en `frontend/.env.local`.
