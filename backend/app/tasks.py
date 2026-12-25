@@ -19,7 +19,7 @@ def _ffmpeg(*args: str) -> None:
 
 
 @celery_app.task(name="procesar_evaluacion")
-def procesar_evaluacion(eval_id: str) -> None:
+def procesar_evaluacion(eval_id: str, idioma: str = "es") -> None:
     tmp = Path(tempfile.mkdtemp(prefix="oratoria_"))
     with SessionLocal() as db:
         ev = db.get(Evaluacion, uuid.UUID(eval_id))
@@ -52,7 +52,7 @@ def procesar_evaluacion(eval_id: str) -> None:
             ev.vision = analizar_contacto_visual(str(mp4))
 
             avanzar("generando_feedback", 80)
-            ev.feedback = analizar_discurso(trans["texto_limpio"])
+            ev.feedback = analizar_discurso(trans["texto_limpio"], idioma)
 
             avanzar("completado", 100)
         except Exception as exc:  # noqa: BLE001 - se informa al usuario vía API
