@@ -1,21 +1,38 @@
 """D. Contacto visual con MediaPipe Face Mesh (iris) + orientación de la cabeza.
 
 Heurística: un fotograma cuenta como "cámara" si el iris está centrado en el ojo
-y la cabeza no está girada ni inclinada. Los umbrales son calibrables.
+y la cabeza no está girada ni inclinada. Los umbrales se calibraron con vídeos
+etiquetados fotograma a fotograma (validacion/ en el informe).
 """
+import math
+
 import cv2
 import mediapipe as mp
 
 MUESTREO_FPS = 5
 MAX_CARAS = 4      # se detectan varias, pero solo se analiza la más grande (la más cercana)
 H_MAX = 0.13       # desvío horizontal del iris respecto al centro (0.5)
-V_ABAJO = 0.62     # relación vertical del iris dentro del ojo (mayor = mirando abajo)
 YAW_MAX = 0.14     # giro lateral de la cabeza
-PITCH_ABAJO = 0.46 # cabeza inclinada hacia abajo (relación nariz/mentón)
+PITCH_ABAJO = 0.43 # cabeza inclinada hacia abajo (relación nariz/mentón)
+# La posición vertical del iris no se usa para decidir "abajo": al bajar la mirada los párpados bajan con
+# el iris y la proporción no crece, así que en los vídeos de calibración solo añadía errores.
 
 
-def _clasificar(lm) -> str:
-    def p(i): return lm[i].x, lm[i].y
+def _medidas(lm, ancho: int, alto: int) -> tuple[float, float, float, float]:
+    """Posición del iris (h, v) y giro e inclinación de la cabeza (yaw, pitch), sin el efecto del alabeo.
+
+    Los puntos se pasan a píxeles y se giran para dejar horizontal la línea que une los ojos: así inclinar
+    la cabeza hacia un hombro no cambia las medidas.
+    """
+    ax, ay = lm[33].x * ancho, lm[33].y * alto
+    bx, by = lm[263].x * ancho, lm[263].y * alto
+    ang = math.atan2(by - ay, bx - ax)
+    c, s = math.cos(-ang), math.sin(-ang)
+    cx, cy = (ax + bx) / 2, (ay + by) / 2
+
+    def p(i):
+        x, y = lm[i].x * ancho - cx, lm[i].y * alto - cy
+        return x * c - y * s, x * s + y * c
 
     def razon(v, a, b): return (v - a) / (b - a) if b != a else 0.5
 
@@ -25,8 +42,12 @@ def _clasificar(lm) -> str:
     yaw = razon(p(1)[0], p(234)[0], p(454)[0])
     ojos_y = (p(33)[1] + p(263)[1]) / 2
     pitch = razon(p(1)[1], ojos_y, p(152)[1])
+    return h, v, yaw, pitch
 
-    if pitch > PITCH_ABAJO or v > V_ABAJO:
+
+def _clasificar(lm, ancho: int = 1, alto: int = 1) -> str:
+    h, v, yaw, pitch = _medidas(lm, ancho, alto)
+    if pitch > PITCH_ABAJO:
         return "abajo"
     if abs(yaw - 0.5) > YAW_MAX or abs(h - 0.5) > H_MAX:
         return "otros"
@@ -60,7 +81,8 @@ def analizar_contacto_visual(ruta_mp4: str) -> dict:
             if i % paso == 0:
                 res = malla.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
                 if res.multi_face_landmarks:
-                    conteo[_clasificar(_cara_principal(res.multi_face_landmarks))] += 1
+                    alto, ancho = frame.shape[:2]
+                    conteo[_clasificar(_cara_principal(res.multi_face_landmarks), ancho, alto)] += 1
                 else:
                     conteo["otros"] += 1  # sin rostro detectado
             i += 1
