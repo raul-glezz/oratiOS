@@ -26,7 +26,9 @@ def _pausas(y: np.ndarray, sr: int, palabras: list[dict]) -> list[dict]:
     """
     hop = int(0.01 * sr)
     db = 20 * np.log10(librosa.feature.rms(y=y, frame_length=int(0.03 * sr), hop_length=hop)[0] + 1e-10)
-    suelo, voz = np.percentile(db, 10), np.percentile(db, 95)
+    audible = db[db > -120]  # el silencio digital del principio no cuenta como ruido de fondo
+    audible = audible if len(audible) else db
+    suelo, voz = np.percentile(audible, 10), np.percentile(audible, 95)
     silencio = db < suelo + max(MARGEN_RUIDO_DB, 0.25 * (voz - suelo))
     for a, b in _tramos(~silencio):  # se ignoran los ruidos muy breves dentro de un silencio
         if (b - a) * hop / sr < CHASQUIDO_S:
