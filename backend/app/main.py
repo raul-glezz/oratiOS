@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
 
 from .config import CORS_ORIGINS, UPLOAD_DIR
 from .models import Base, Evaluacion, SessionLocal, engine
@@ -15,6 +16,8 @@ from .tasks import procesar_evaluacion
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(engine)  # crea la tabla si no existe (MVP, sin Alembic)
+    with engine.begin() as con:  # columnas añadidas después de crear la tabla
+        con.execute(text("ALTER TABLE evaluaciones ADD COLUMN IF NOT EXISTS tiempos JSONB"))
     yield
 
 

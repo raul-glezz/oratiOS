@@ -32,6 +32,7 @@ class Evaluacion(Base):
     acustico: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     vision: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     feedback: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    tiempos: Mapped[dict | None] = mapped_column(JSONB, nullable=True)  # segundos por etapa del pipeline
 
     def a_dict(self) -> dict:
         return {
@@ -40,4 +41,5 @@ class Evaluacion(Base):
             "duracion_s": self.duracion_s, "transcripcion": self.transcripcion,
             "palabras": self.palabras, "muletillas": self.muletillas,
             "acustico": self.acustico, "vision": self.vision, "feedback": self.feedback,
+            "tiempos": self.tiempos,
         }

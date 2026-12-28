@@ -2,6 +2,7 @@
 import shutil
 import subprocess
 import tempfile
+import time
 import uuid
 from pathlib import Path
 
@@ -24,7 +25,17 @@ def procesar_evaluacion(eval_id: str, idioma: str = "es") -> None:
     with SessionLocal() as db:
         ev = db.get(Evaluacion, uuid.UUID(eval_id))
 
+        tiempos: dict[str, float] = {}
+        marca = {"etapa": None, "t": time.perf_counter(), "t0": time.perf_counter()}
+
         def avanzar(estado: str, progreso: int) -> None:
+            ahora = time.perf_counter()
+            if marca["etapa"]:  # duración de la etapa que termina
+                tiempos[marca["etapa"]] = round(ahora - marca["t"], 2)
+            marca["etapa"], marca["t"] = estado, ahora
+            if estado == "completado":
+                tiempos["total"] = round(ahora - marca["t0"], 2)
+                ev.tiempos = tiempos
             ev.estado, ev.progreso = estado, progreso
             db.commit()
 
