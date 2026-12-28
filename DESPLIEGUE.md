@@ -178,7 +178,7 @@ Debe responder `status: ok`. La URL solo será accesible desde dispositivos cone
 
 ### 6. Configurar Vercel
 
-1. Abre el proyecto de oratiOS en Vercel.
+1. Abre el proyecto de oratiOS en Vercel. Si aún no existe, importa el repositorio de GitHub y elige `frontend` en **Root Directory**; Vercel detecta Next.js y los comandos por defecto sirven.
 2. Ve a **Settings → Environment Variables**.
 3. Añade `NEXT_PUBLIC_API_URL` con la URL base de Tailscale, por ejemplo `https://nombre-del-pc.nombre-del-tailnet.ts.net`.
    - No añadas `/health`.
@@ -237,6 +237,38 @@ docker compose --env-file .env.home.local -f docker-compose.production.yml -f do
 ```
 
 Este comando conserva los volúmenes con la base de datos y los modelos. **No añadas `-v`**: esa opción borraría los volúmenes y los datos guardados. Mientras los contenedores estén detenidos, la web de Vercel seguirá cargando, pero no podrá enviar ni procesar nuevas grabaciones.
+
+## Alternativa: servidor con dominio propio (Oracle Cloud Always Free)
+
+Esta configuración usa una VM ARM Always Free con Docker Compose. Oracle anuncia hasta 2 OCPU y 12 GB de RAM en Ampere A1; la disponibilidad depende de la región y el servicio puede recuperar instancias gratuitas inactivas. Ollama con Mistral 7B puede ir lento o quedarse sin memoria, así que úsalo como demo, no como servicio con disponibilidad garantizada. [Límites oficiales de Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm).
+
+1. Crea una VM Ampere A1 Ubuntu y permite entrada TCP por los puertos 80 y 443. Restringe SSH (22) a tu IP. No abras los puertos de PostgreSQL, Redis, Ollama ni FastAPI.
+2. Instala Docker Engine con el plugin de Compose, clona este repositorio en la VM y crea el archivo de entorno:
+
+   ```sh
+   cat > .env.production <<EOF
+   POSTGRES_USER=oratoria
+   POSTGRES_PASSWORD=$(openssl rand -hex 32)
+   POSTGRES_DB=oratoria
+   API_DOMAIN=api.example.com
+   CORS_ORIGINS=https://your-project.vercel.app
+   OLLAMA_MODEL=mistral:7b
+   WHISPER_MODEL=small
+   EOF
+   ```
+
+3. Edita `.env.production`: pon un subdominio cuyo registro DNS apunte a la IP pública de la VM en `API_DOMAIN`, la URL exacta de producción de Vercel en `CORS_ORIGINS`, y comprueba que `POSTGRES_PASSWORD` contiene la contraseña aleatoria generada.
+4. Construye e inicia los servicios:
+
+   ```sh
+   docker compose --env-file .env.production -f docker-compose.production.yml up -d --build
+   docker compose --env-file .env.production -f docker-compose.production.yml exec ollama ollama pull mistral:7b
+   ```
+
+   Caddy solicita y renueva automáticamente el certificado HTTPS para `API_DOMAIN`.
+5. Comprueba `https://<API_DOMAIN>/health` y configura en Vercel `NEXT_PUBLIC_API_URL=https://<API_DOMAIN>`. Vuelve a desplegar el frontend.
+
+La API todavía no tiene autenticación ni límites de uso por persona. `CORS_ORIGINS` solo controla qué sitios pueden hacer llamadas desde el navegador; no protege la API frente a llamadas directas. No la publiques para uso abierto sin añadir controles contra abuso.
 
 ## Solución de problemas
 
