@@ -39,27 +39,69 @@ Rules: "puntuacion" is an integer from 1 to 10. Between 2 and 4 items in each li
 from the transcript. Write every comment and list item in English. Do not invent content that is not in the text."""
 
 PROMPTS = {"es": SISTEMA, "en": SISTEMA_EN}
+INTENTOS = 3  # una respuesta y hasta dos reintentos
+
+
+VERDADERO = {"true", "si", "sí", "yes", "1", "presente"}
+FALSO = {"false", "no", "0", "ausente", "none", "null", ""}
+
+
+def _booleano(x) -> bool:
+    """Interpreta "false", "no" o "0" como falso (bool("false") sería verdadero)."""
+    if isinstance(x, str):
+        t = x.strip().lower()
+        if t in VERDADERO:
+            return True
+        if t in FALSO:
+            return False
+        raise ValueError(f"valor booleano no válido: {x!r}")
+    return bool(x)
+
+
+def _texto(x) -> str:
+    """Un elemento de lista como texto; si el modelo devuelve un objeto, se unen sus valores de texto."""
+    if isinstance(x, dict):
+        return " ".join(str(v) for v in x.values() if isinstance(v, (str, int, float))).strip()
+    if isinstance(x, (list, tuple)):
+        return " ".join(_texto(v) for v in x).strip()
+    return str(x).strip()
+
+
+def _extraer_json(texto: str):
+    """Lee el JSON de la respuesta; si el modelo añade texto alrededor, se queda con el objeto."""
+    try:
+        return json.loads(texto)
+    except json.JSONDecodeError:
+        a, b = texto.find("{"), texto.rfind("}")
+        if a == -1 or b <= a:
+            raise
+        return json.loads(texto[a:b + 1])
 
 
 def _normalizar(d: dict) -> dict:
+    """Ajusta la respuesta al esquema. Si falta algo que no se puede deducir, lanza ValueError y se reintenta."""
     if not isinstance(d, dict) or not ({"estructura", "puntos_fuertes", "areas_mejora"} & d.keys()):
         raise ValueError("JSON sin los campos esperados")
     est = d.get("estructura") or {}
 
     def seccion(nombre: str) -> dict:
         s = est.get(nombre) or {}
-        return {"presente": bool(s.get("presente", False)), "comentario": str(s.get("comentario", ""))}
+        return {"presente": _booleano(s.get("presente", False)), "comentario": str(s.get("comentario", ""))}
 
     con = d.get("concision") or {}
-    try:
-        punt = max(1, min(10, int(con.get("puntuacion", 5))))
-    except (TypeError, ValueError):
-        punt = 5
+    try:  # sin una puntuación válida no se inventa una: se pide otra respuesta al modelo
+        punt = max(1, min(10, int(float(con["puntuacion"]))))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("falta la puntuación de concisión") from exc
+
+    def lista(clave: str) -> list[str]:
+        return [t for t in (_texto(x) for x in (d.get(clave) or []) if x is not None) if t][:5]
+
     return {
         "estructura": {k: seccion(k) for k in ("introduccion", "desarrollo", "conclusion")},
         "concision": {"puntuacion": punt, "comentario": str(con.get("comentario", ""))},
-        "puntos_fuertes": [str(x) for x in (d.get("puntos_fuertes") or [])][:5],
-        "areas_mejora": [str(x) for x in (d.get("areas_mejora") or [])][:5],
+        "puntos_fuertes": lista("puntos_fuertes"),
+        "areas_mejora": lista("areas_mejora"),
     }
 
 
@@ -75,11 +117,13 @@ def analizar_discurso(texto: str, idioma: str = "es") -> dict:
         ],
     }
     ultimo_error: Exception | None = None
-    for _ in range(2):  # un reintento si el modelo devuelve JSON inválido
+    for intento in range(1, INTENTOS + 1):  # se reintenta si el modelo devuelve JSON inválido
         try:
             r = httpx.post(f"{OLLAMA_URL}/api/chat", json=carga, timeout=600)
             r.raise_for_status()
-            return _normalizar(json.loads(r.json()["message"]["content"]))
+            resultado = _normalizar(_extraer_json(r.json()["message"]["content"]))
+            resultado["intentos"] = intento
+            return resultado
         except (json.JSONDecodeError, KeyError, ValueError) as exc:
             ultimo_error = exc
     raise RuntimeError(f"Ollama no devolvió JSON válido: {ultimo_error}")
